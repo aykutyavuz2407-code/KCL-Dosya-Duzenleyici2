@@ -5,11 +5,11 @@ import os
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
-# Satirin basindaki tam [KOD( ... ) DEGER] kaydini yakalar.
+# Satir icindeki her tam [KOD( ... ) DEGER] kaydini yakalar.
 # [16( ile eslesir; [116( veya metin icindeki 16 ile eslesmez.
 RECORD_RE = re.compile(
-    r'^([ \t]*)\[(\d+)(\([^]\r\n]*\))([ \t]+)'
-    r'([-+]?(?:\d+(?:\.\d*)?|\.\d+))([ \t]*)\](.*)$'
+    r'\[(\d+)(\([^]\r\n]*\))([ \t]+)'
+    r'([-+]?(?:\d+(?:\.\d*)?|\.\d+))([ \t]*)\]'
 )
 NUMBER_RE = re.compile(r'^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$')
 
@@ -28,26 +28,30 @@ def decode_file(raw):
 def process_text(text, rules):
     output = []
     counts = [0] * len(rules)
+
+    # Her satirdaki butun KCL kayitlarini tara; satir basindaki
+    # diger alanlar, bosluklar ve satir sonlari aynen korunur.
     for line in text.splitlines(True):
-        if line.endswith('\r\n'):
-            body, ending = line[:-2], '\r\n'
-        elif line.endswith('\n') or line.endswith('\r'):
+        if line.endswith('\\r\\n'):
+            body, ending = line[:-2], '\\r\\n'
+        elif line.endswith('\\n') or line.endswith('\\r'):
             body, ending = line[:-1], line[-1]
         else:
             body, ending = line, ''
-        match = RECORD_RE.match(body)
-        if not match:
-            output.append(line)
-            continue
-        indent, old_code, inside, gap, old_value, tail_space, rest = match.groups()
-        for i, (source_code, target_code, value) in enumerate(rules):
-            if old_code == source_code:
-                if old_code != target_code or old_value != value:
-                    counts[i] += 1
-                body = (indent + '[' + target_code + inside + gap + value +
-                        tail_space + ']' + rest)
-                break
+
+        def replace_record(match):
+            old_code, inside, gap, old_value, tail_space = match.groups()
+            for i, (source_code, target_code, value) in enumerate(rules):
+                if old_code == source_code:
+                    if old_code != target_code or old_value != value:
+                        counts[i] += 1
+                    return ('[' + target_code + inside + gap + value +
+                            tail_space + ']')
+            return match.group(0)
+
+        body = RECORD_RE.sub(replace_record, body)
         output.append(body + ending)
+
     return ''.join(output), counts
 
 
@@ -90,116 +94,3 @@ class App:
         area.pack(fill='both', expand=True)
         self.canvas = tk.Canvas(area, highlightthickness=0)
         scrollbar = tk.Scrollbar(area, orient='vertical', command=self.canvas.yview)
-        self.rows_frame = tk.Frame(self.canvas)
-        self.rows_frame.bind('<Configure>', lambda e: self.canvas.configure(scrollregion=self.canvas.bbox('all')))
-        self.canvas_window = self.canvas.create_window((0, 0), window=self.rows_frame, anchor='nw')
-        self.canvas.configure(yscrollcommand=scrollbar.set)
-        self.canvas.pack(side='left', fill='both', expand=True)
-        scrollbar.pack(side='right', fill='y')
-        self.canvas.bind('<Configure>', lambda e: self.canvas.itemconfigure(self.canvas_window, width=e.width))
-        self.canvas.bind_all('<MouseWheel>', self.on_mousewheel)
-
-        defaults = [('11', '16', '3.0'), ('16', '16', '3.0'),
-                    ('20', '20', '4.0'), ('27', '27', '5.0'), ('30', '30', '5.0'),
-                    ('36', '36', ''), ('42', '42', ''), ('52', '52', '')]
-        for values in defaults:
-            self.add_rule(values)
-
-        controls = tk.Frame(box)
-        controls.pack(fill='x', pady=(6, 0))
-        tk.Button(controls, text='+ Yeni kod satiri ekle', command=self.add_rule).pack(side='left', padx=4)
-        tk.Button(controls, text='Son satiri sil', command=self.remove_rule).pack(side='left', padx=4)
-
-        tk.Label(root, text='Ornek: [16(133.6/  0.0) 5.00]  ->  [16(133.6/  0.0) 3.0]',
-                 anchor='w').pack(fill='x', padx=16, pady=(2, 0))
-        tk.Label(root, text='Yalnizca satir basindaki tam [kod( kaydi degisir. Dosyanin baska yerindeki ayni sayilar etkilenmez.\n'
-                            'Bosluklar, koordinatlar ve satir sonlari korunur. Orijinal dosyanin uzerine yazilmaz.',
-                 justify='left', fg='#444').pack(anchor='w', padx=16, pady=5)
-        tk.Button(root, text='DOSYAYI DUZENLE', command=self.run,
-                  font=('Arial', 11, 'bold'), height=2).pack(fill='x', padx=12, pady=6)
-        tk.Label(root, textvariable=self.status, justify='left', wraplength=810,
-                 fg='#164b25').pack(anchor='w', padx=14, pady=4)
-
-    def on_mousewheel(self, event):
-        self.canvas.yview_scroll(int(-1 * (event.delta / 120)), 'units')
-
-    def add_rule(self, values=('', '', '')):
-        row = tk.Frame(self.rows_frame)
-        row.pack(fill='x', padx=4)
-        row_vars = []
-        for col, val in enumerate(values):
-            var = tk.StringVar(value=val)
-            tk.Entry(row, textvariable=var, width=22, justify='center').grid(row=0, column=col, padx=3, pady=2, sticky='ew')
-            row_vars.append(var)
-        self.rule_vars.append((row, row_vars))
-        self.canvas.update_idletasks()
-        self.canvas.configure(scrollregion=self.canvas.bbox('all'))
-        self.canvas.yview_moveto(1.0)
-
-    def remove_rule(self):
-        if not self.rule_vars:
-            return
-        row, vars_ = self.rule_vars.pop()
-        row.destroy()
-
-    def pick_source(self):
-        path = filedialog.askopenfilename(title='KCL dosyasi sec',
-            filetypes=[('KCL dosyalari', '*.kcl'), ('Tum dosyalar', '*.*')])
-        if path:
-            self.source.set(path)
-            base, ext = os.path.splitext(path)
-            self.destination.set(base + '_duzenlenmis' + ext)
-
-    def pick_destination(self):
-        path = filedialog.asksaveasfilename(title='Duzenlenmis dosyayi kaydet',
-            initialfile=os.path.basename(self.destination.get() or 'duzenlenmis.kcl'),
-            defaultextension='.kcl', filetypes=[('KCL dosyalari', '*.kcl'), ('Tum dosyalar', '*.*')])
-        if path:
-            self.destination.set(path)
-
-    def run(self):
-        src, dst = self.source.get().strip(), self.destination.get().strip()
-        if not os.path.isfile(src):
-            messagebox.showerror('Hata', 'Lutfen gecerli bir KCL kaynak dosyasi secin.')
-            return
-        if not dst:
-            messagebox.showerror('Hata', 'Kayit dosyasini belirtin.')
-            return
-        if os.path.abspath(src) == os.path.abspath(dst):
-            messagebox.showerror('Hata', 'Kaynak dosyanin uzerine yazilamaz. Baska dosya adi secin.')
-            return
-        rules = []
-        try:
-            for row, vars_ in self.rule_vars:
-                source_code, target_code, value = [v.get().strip() for v in vars_]
-                # Son degeri bos olan opsiyonel satirlar henuz kullanilmaz.
-                if not source_code and not target_code and not value:
-                    continue
-                if source_code and target_code and not value:
-                    continue
-                if not (source_code.isdigit() and target_code.isdigit()):
-                    raise ValueError('Kod alanlari yalnizca rakamlardan olusmalidir.')
-                if not NUMBER_RE.match(value):
-                    raise ValueError('Son deger sayisal olmali. Ornek: 3.0')
-                rules.append((source_code, target_code, value))
-            if not rules:
-                raise ValueError('En az bir duzenleme kurali girin.')
-            raw = open(src, 'rb').read()
-            original, encoding = decode_file(raw)
-            changed, counts = process_text(original, rules)
-            with open(dst, 'wb') as f:
-                f.write(changed.encode(encoding))
-            details = []
-            for i, rule in enumerate(rules):
-                details.append('[%s( -> [%s( : %d kayit' % (rule[0], rule[1], counts[i]))
-            msg = 'Islem tamamlandi.\n\n' + '\n'.join(details) + '\n\nDosya: ' + dst
-            self.status.set(msg)
-            messagebox.showinfo('Tamamlandi', msg)
-        except Exception as exc:
-            messagebox.showerror('Hata', str(exc))
-
-
-if __name__ == '__main__':
-    root = tk.Tk()
-    App(root)
-    root.mainloop()
