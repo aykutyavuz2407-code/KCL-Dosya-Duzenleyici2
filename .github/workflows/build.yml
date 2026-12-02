@@ -1,0 +1,34 @@
+
+name: Windows 11 64-bit EXE
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "KCL_Dosya_Duzenleyici_Win7_32bit.py"
+      - ".github/workflows/build.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v4
+
+      - name: Python kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: PyInstaller kur
+        run: python -m pip install --upgrade pyinstaller
+
+      - name: EXE olustur
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name KCL_Dosya_Duzenleyici KCL_Dosya_Duzenleyici_Win7_32bit.py
+
+      - name: EXE dosyasini yayinla
+        uses: actions/upload-artifact@v4
+        with:
+          name: KCL-Dosya-Duzenleyici-Windows11-64bit
+          path: dist/KCL_Dosya_Duzenleyici.exe
+          if-no-files-found: error
