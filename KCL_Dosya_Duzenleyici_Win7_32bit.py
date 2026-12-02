@@ -94,3 +94,7 @@ class App:
         area.pack(fill='both', expand=True)
         self.canvas = tk.Canvas(area, highlightthickness=0)
         scrollbar = tk.Scrollbar(area, orient='vertical', command=self.canvas.yview)
+if __name__ == '__main__':
+    root = tk.Tk()
+    App(root)
+    root.mainloop()
