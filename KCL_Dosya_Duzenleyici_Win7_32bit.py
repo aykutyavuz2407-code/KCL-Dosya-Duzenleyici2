@@ -94,7 +94,3 @@ class App:
         tk.Label(header, text='Yazilacak kod', font=('Arial', 9, 'bold'), width=22).grid(row=0, column=1, padx=3, pady=3)
         tk.Label(header, text='Yeni deger (orn. 3.0)', font=('Arial', 9, 'bold'), width=22).grid(row=0, column=2, padx=3, pady=3)
         tk.Label(header, text='Sil', font=('Arial', 9, 'bold'), width=7).grid(row=0, column=3, padx=3, pady=3)
-if __name__ == '__main__':
-    root = tk.Tk()
-    app = App(root)
-    root.mainloop()
